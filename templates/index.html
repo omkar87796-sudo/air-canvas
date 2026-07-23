@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Air Canvas Pro | Omkar Pawar</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    user-select: none;
+  }
+
+  /* ── PERMISSION SCREEN ─────────────────────── */
+  #permission-screen {
+    position: fixed; inset: 0;
+    background: #0e1117;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 100;
+  }
+  #permission-screen h1 {
+    color: #00d4ff; font-size: 2.5rem;
+    letter-spacing: 4px; margin-bottom: 8px;
+  }
+  #permission-screen p {
+    color: #666; font-size: 1rem; margin-bottom: 40px;
+    letter-spacing: 2px;
+  }
+  #start-btn {
+    background: transparent;
+    border: 2px solid #00d4ff;
+    color: #00d4ff;
+    font-size: 1.1rem;
+    letter-spacing: 3px;
+    padding: 16px 48px;
+    cursor: pointer;
+    transition: all 0.3s;
+    font-family: 'Courier New', monospace;
+  }
+  #start-btn:hover {
+    background: #00d4ff;
+    color: #000;
+    box-shadow: 0 0 30px #00d4ff55;
+  }
+  #perm-status {
+    color: #444; margin-top: 20px;
+    font-size: 0.8rem; letter-spacing: 2px;
+  }
+
+  /* ── MAIN CANVAS AREA ─────────────────────── */
+  #app { display: none; position: fixed; inset: 0; }
+
+  /* Camera feed (background, dim) */
+  #video {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);   /* mirror */
+    opacity: 0.35;
+  }
+
+  /* Drawing canvas (full screen on top) */
+  #draw-canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    cursor: none;
+  }
+
+  /* Toolbar */
+  #toolbar {
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 72px;
+    background: rgba(10,10,10,0.88);
+    border-bottom: 1px solid #00d4ff33;
+    display: flex; align-items: center;
+    padding: 0 12px; gap: 6px;
+    backdrop-filter: blur(8px);
+    z-index: 10;
+  }
+
+  .color-swatch {
+    width: 36px; height: 40px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: transform 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+  .color-swatch:hover { transform: scale(1.15); }
+  .color-swatch.active { border-color: #fff; transform: scale(1.1); }
+
+  .tb-sep {
+    width: 1px; height: 44px;
+    background: #333; flex-shrink: 0; margin: 0 4px;
+  }
+
+  .brush-btn {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    width: 44px; height: 44px;
+    background: #111;
+    border: 1px solid #333;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .brush-btn:hover, .brush-btn.active {
+    border-color: #00d4ff;
+    background: #1a2a3a;
+  }
+  .brush-dot { background: #ccc; border-radius: 50%; }
+  .brush-lbl { color: #555; font-size: 9px; margin-top: 2px; font-family: monospace; }
+
+  .tool-btn {
+    padding: 0 14px; height: 44px;
+    background: #111; border: 1px solid #333;
+    border-radius: 6px; color: #888;
+    cursor: pointer; font-size: 12px;
+    letter-spacing: 1px;
+    transition: all 0.15s;
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-family: monospace;
+  }
+  .tool-btn:hover, .tool-btn.active {
+    border-color: #00d4ff; color: #00d4ff; background: #0a1a2a;
+  }
+
+  .tb-title {
+    margin-left: auto;
+    color: #222; font-size: 11px;
+    letter-spacing: 3px;
+    flex-shrink: 0;
+  }
+
+  /* HUD bottom bar */
+  #hud {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: 36px;
+    background: rgba(8,8,8,0.9);
+    border-top: 1px solid #1a1a1a;
+    display: flex; align-items: center;
+    padding: 0 14px; gap: 20px;
+    font-size: 11px; color: #444;
+    letter-spacing: 1px;
+    z-index: 10;
+  }
+  #hud span { color: #00d4ff; }
+  #gesture-label { color: #666; }
+  #fps-label { margin-left: auto; }
+
+  /* Gesture guide (right side, toggleable) */
+  #guide {
+    position: absolute; right: 12px; top: 82px;
+    background: rgba(10,10,10,0.9);
+    border: 1px solid #00d4ff33;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 11px; color: #555;
+    letter-spacing: 1px;
+    line-height: 2;
+    backdrop-filter: blur(6px);
+    z-index: 10;
+    transition: opacity 0.3s;
+  }
+  #guide .g-title { color: #00d4ff; font-size: 10px; margin-bottom: 4px; }
+  #guide .g-row { display: flex; gap: 12px; }
+  #guide .g-key { color: #444; min-width: 110px; }
+  #guide .g-val { color: #00d4ff88; }
+
+  /* Toast */
+  #toast {
+    position: absolute; top: 90px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.85);
+    border: 1px solid #00d4ff44;
+    color: #00d4ff; font-size: 13px;
+    letter-spacing: 2px;
+    padding: 8px 22px; border-radius: 6px;
+    pointer-events: none;
+    opacity: 0; transition: opacity 0.3s;
+    z-index: 20;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Shape snap flash */
+  #snap-flash {
+    position: absolute; inset: 0;
+    background: rgba(0,212,255,0.06);
+    pointer-events: none;
+    opacity: 0; transition: opacity 0.4s;
+    z-index: 5;
+  }
+  #snap-flash.show { opacity: 1; }
+
+  /* No UI mode — hide everything except canvas on double-tap */
+  body.immersive #toolbar,
+  body.immersive #hud,
+  body.immersive #guide {
+    opacity: 0;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<!-- ── PERMISSION SCREEN ─────────────────── -->
+<div id="permission-screen">
+  <h1>AIR CANVAS</h1>
+  <p>DRAW IN THE AIR WITH YOUR FINGER</p>
+  <button id="start-btn" onclick="startApp()">ALLOW CAMERA & START</button>
+  <div id="perm-status">omkar pawar · portfolio project</div>
+</div>
+
+<!-- ── MAIN APP ──────────────────────────── -->
+<div id="app">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="draw-canvas"></canvas>
+
+  <!-- Toolbar -->
+  <div id="toolbar">
+    <!-- Colors -->
+    <div class="color-swatch active" data-color="255,255,255" style="background:#fff" title="White"></div>
+    <div class="color-swatch" data-color="255,50,50"   style="background:#f33"  title="Red"></div>
+    <div class="color-swatch" data-color="50,220,80"   style="background:#3d6"  title="Green"></div>
+    <div class="color-swatch" data-color="80,140,255"  style="background:#58f"  title="Blue"></div>
+    <div class="color-swatch" data-color="255,220,0"   style="background:#fd0"  title="Yellow"></div>
+    <div class="color-swatch" data-color="200,80,255"  style="background:#c4f"  title="Purple"></div>
+    <div class="color-swatch" data-color="255,140,0"   style="background:#f90"  title="Orange"></div>
+    <div class="color-swatch" data-color="0,220,255"   style="background:#0df"  title="Cyan"></div>
+    <div class="color-swatch" data-color="255,100,180" style="background:#f6b"  title="Pink"></div>
+    <div class="color-swatch" data-color="80,255,80"   style="background:#5f5"  title="Lime"></div>
+
+    <div class="tb-sep"></div>
+
+    <!-- Brush sizes -->
+    <div class="brush-btn active" data-size="4">
+      <div class="brush-dot" style="width:6px;height:6px"></div>
+      <div class="brush-lbl">XS</div>
+    </div>
+    <div class="brush-btn" data-size="8">
+      <div class="brush-dot" style="width:10px;height:10px"></div>
+      <div class="brush-lbl">S</div>
+    </div>
+    <div class="brush-btn" data-size="14">
+      <div class="brush-dot" style="width:14px;height:14px"></div>
+      <div class="brush-lbl">M</div>
+    </div>
+    <div class="brush-btn" data-size="22">
+      <div class="brush-dot" style="width:18px;height:18px"></div>
+      <div class="brush-lbl">L</div>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <!-- Tools -->
+    <button class="tool-btn active" data-tool="draw">DRAW</button>
+    <button class="tool-btn" data-tool="erase">ERASE</button>
+    <button class="tool-btn" data-tool="shape">SHAPE SNAP</button>
+    <button class="tool-btn" id="btn-undo">UNDO</button>
+    <button class="tool-btn" id="btn-clear">CLEAR</button>
+    <button class="tool-btn" id="btn-save">SAVE PNG</button>
+    <button class="tool-btn" id="btn-guide">GUIDE [G]</button>
+
+    <div class="tb-title">AIR CANVAS PRO</div>
+  </div>
+
+  <!-- Gesture guide -->
+  <div id="guide">
+    <div class="g-title">GESTURE GUIDE</div>
+    <div class="g-row"><span class="g-key">☝ Index only</span><span class="g-val">→ Draw</span></div>
+    <div class="g-row"><span class="g-key">✌ Index+Middle</span><span class="g-val">→ Hover / Pause</span></div>
+    <div class="g-row"><span class="g-key">✊ Fist</span><span class="g-val">→ Erase</span></div>
+    <div class="g-row"><span class="g-key">🖐 5 fingers</span><span class="g-val">→ Toolbar mode</span></div>
+    <div class="g-row"><span class="g-key">👍 Thumb only</span><span class="g-val">→ Undo</span></div>
+    <div class="g-row"><span class="g-key">3 fingers</span><span class="g-val">→ Clear all</span></div>
+    <div class="g-row"><span class="g-key">Double tap [I]</span><span class="g-val">→ Immersive mode</span></div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div>COLOR <span id="hud-color">●</span></div>
+    <div>BRUSH <span id="hud-brush">8px</span></div>
+    <div>TOOL <span id="hud-tool">DRAW</span></div>
+    <div id="gesture-label">gesture: <span id="hud-gesture">---</span></div>
+    <div id="fps-label">FPS <span id="hud-fps">--</span></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast"></div>
+  <div id="snap-flash"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+const STATE = {
+  color:      [255,255,255],
+  brush:      8,
+  tool:       "draw",
+  prevPt:     null,
+  drawing:    false,
+  strokePts:  [],
+  history:    [],
+  shapeMode:  false,
+  guideOpen:  true,
+  immersive:  false,
+  smoothBuf:  [],
+  lastGesture:"---",
+  detecting:  false,
+  frameTs:    0,
+};
+
+// Canvas layers
+let drawCtx, overlayCtx;
+let W, H;
+const TOOLBAR_H = 72;
+
+// FPS
+let fpsFrames = 0, fpsLast = performance.now(), fps = 0;
+
+// ═══════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════
+async function startApp() {
+  document.getElementById("perm-status").textContent = "Requesting camera...";
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+      audio: false,
+    });
+
+    const video = document.getElementById("video");
+    video.srcObject = stream;
+    await video.play();
+
+    // Hide permission screen
+    document.getElementById("permission-screen").style.display = "none";
+    document.getElementById("app").style.display = "block";
+
+    // Set canvas size
+    W = video.videoWidth  || 1280;
+    H = video.videoHeight || 720;
+
+    const canvas = document.getElementById("draw-canvas");
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+    W = canvas.width;
+    H = canvas.height;
+    drawCtx = canvas.getContext("2d");
+
+    // Save initial blank state
+    STATE.history.push(drawCtx.getImageData(0, 0, W, H));
+
+    setupToolbar();
+    setupKeyboard();
+    startDetectionLoop(video);
+    requestAnimationFrame(renderLoop);
+
+    showToast("Camera ready — show your hand!");
+  } catch (e) {
+    document.getElementById("perm-status").textContent = "Camera denied: " + e.message;
+  }
+}
+
+window.addEventListener("resize", () => {
+  if (!drawCtx) return;
+  const saved = drawCtx.getImageData(0, 0, W, H);
+  const c = document.getElementById("draw-canvas");
+  c.width  = window.innerWidth;
+  c.height = window.innerHeight;
+  W = c.width; H = c.height;
+  drawCtx.putImageData(saved, 0, 0);
+});
+
+// ═══════════════════════════════════════════════
+//  DETECTION LOOP (sends frames to Flask backend)
+// ═══════════════════════════════════════════════
+const DETECT_INTERVAL = 80;   // ~12 detections/sec — enough for smooth drawing
+
+let lastDetectTime = 0;
+let lastHandData   = [];
+
+// Capture canvas (hidden, for frame sending)
+const capCanvas = document.createElement("canvas");
+const capCtx    = capCanvas.getContext("2d");
+
+function startDetectionLoop(video) {
+  setInterval(async () => {
+    if (STATE.detecting) return;
+    STATE.detecting = true;
+    try {
+      // Capture frame from video
+      capCanvas.width  = 640;
+      capCanvas.height = 360;
+      capCtx.save();
+      capCtx.translate(640, 0);  // mirror to match display
+      capCtx.scale(-1, 1);
+      capCtx.drawImage(video, 0, 0, 640, 360);
+      capCtx.restore();
+
+      const b64 = capCanvas.toDataURL("image/jpeg", 0.7);
+
+      const res = await fetch("/detect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ frame: b64 }),
+      });
+      const data = await res.json();
+      lastHandData = data.hands || [];
+    } catch (e) {
+      // server error — keep last data
+    }
+    STATE.detecting = false;
+  }, DETECT_INTERVAL);
+}
+
+// ═══════════════════════════════════════════════
+//  SMOOTHING
+// ═══════════════════════════════════════════════
+function smooth(pt) {
+  STATE.smoothBuf.push(pt);
+  if (STATE.smoothBuf.length > 7) STATE.smoothBuf.shift();
+  const sx = STATE.smoothBuf.reduce((a,p) => a+p[0], 0) / STATE.smoothBuf.length;
+  const sy = STATE.smoothBuf.reduce((a,p) => a+p[1], 0) / STATE.smoothBuf.length;
+  return [Math.round(sx), Math.round(sy)];
+}
+
+// ═══════════════════════════════════════════════
+//  SHAPE SNAP
+// ═══════════════════════════════════════════════
+function snapShape(pts) {
+  if (pts.length < 15) return false;
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x,y] of pts) {
+    minX = Math.min(minX,x); minY = Math.min(minY,y);
+    maxX = Math.max(maxX,x); maxY = Math.max(maxY,y);
+  }
+  const bw = maxX - minX, bh = maxY - minY;
+  if (bw * bh < 400) return false;
+
+  // Perimeter approximation
+  let peri = 0;
+  for (let i=1; i<pts.length; i++) {
+    const dx = pts[i][0]-pts[i-1][0], dy = pts[i][1]-pts[i-1][1];
+    peri += Math.hypot(dx,dy);
+  }
+  const area = bw * bh;
+
+  // Circularity
+  const circ = (4 * Math.PI * area) / (peri * peri + 1e-6);
+
+  const col = `rgb(${STATE.color.join(",")})`;
+  const ctx = drawCtx;
+  ctx.strokeStyle = col;
+  ctx.lineWidth   = STATE.brush;
+  ctx.lineCap     = "round";
+
+  if (circ > 0.7) {
+    // CIRCLE
+    const cx = (minX+maxX)/2, cy = (minY+maxY)/2;
+    const r  = (bw+bh)/4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI*2);
+    ctx.stroke();
+    flashSnap(); showToast("Circle snapped!");
+    return true;
+  }
+
+  const ratio = Math.max(bw,bh) / (Math.min(bw,bh)+1);
+  if (ratio > 4) {
+    // LINE
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    ctx.lineTo(pts[pts.length-1][0], pts[pts.length-1][1]);
+    ctx.stroke();
+    flashSnap(); showToast("Line snapped!");
+    return true;
+  }
+
+  if (ratio < 3) {
+    // RECTANGLE
+    ctx.beginPath();
+    ctx.strokeRect(minX, minY, bw, bh);
+    flashSnap(); showToast("Rectangle snapped!");
+    return true;
+  }
+
+  return false;
+}
+
+function flashSnap() {
+  const el = document.getElementById("snap-flash");
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 400);
+}
+
+// ═══════════════════════════════════════════════
+//  TOOLBAR HIT TEST
+// ═══════════════════════════════════════════════
+function toolbarHit(x, y) {
+  if (y > TOOLBAR_H) return null;
+  // Check all toolbar buttons by DOM position
+  const swatches = document.querySelectorAll(".color-swatch");
+  for (const s of swatches) {
+    const r = s.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+      return { type: "color", value: s.dataset.color };
+  }
+  const brushes = document.querySelectorAll(".brush-btn");
+  for (const b of brushes) {
+    const r = b.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+      return { type: "brush", value: parseInt(b.dataset.size) };
+  }
+  const tools = document.querySelectorAll(".tool-btn[data-tool]");
+  for (const t of tools) {
+    const r = t.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+      return { type: "tool", value: t.dataset.tool };
+  }
+  return null;
+}
+
+let toolbarCooldown = 0;
+
+// ═══════════════════════════════════════════════
+//  RENDER LOOP — processes landmarks & draws
+// ═══════════════════════════════════════════════
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+
+  // FPS
+  fpsFrames++;
+  const now = performance.now();
+  if (now - fpsLast > 500) {
+    fps = Math.round(fpsFrames * 1000 / (now - fpsLast));
+    fpsFrames = 0; fpsLast = now;
+    document.getElementById("hud-fps").textContent = fps;
+  }
+
+  if (toolbarCooldown > 0) toolbarCooldown--;
+
+  const ctx = drawCtx;
+
+  // ── DRAW skeleton overlay (clear previous skeleton each frame)
+  // We use a trick: composite the skeletons directly onto the main canvas
+  // but only overdraw the skeleton area — not the drawn strokes
+
+  if (lastHandData.length === 0) {
+    STATE.prevPt    = null;
+    STATE.drawing   = false;
+    STATE.lastGesture = "No hand";
+    document.getElementById("hud-gesture").textContent = "no hand";
+    return;
+  }
+
+  for (let hi = 0; hi < lastHandData.length; hi++) {
+    const hand      = lastHandData[hi];
+    const lms       = hand.landmarks;
+    const gesture   = hand.gesture;
+    const handedness= hand.handedness;
+
+    // Scale normalized coords to canvas pixels
+    const px = lm => Math.round(lm.x * W);
+    const py = lm => Math.round(lm.y * H);
+
+    // Index tip
+    let ix = px(lms[8]);
+    let iy = py(lms[8]);
+    const smoothed = smooth([ix, iy]);
+    ix = smoothed[0]; iy = smoothed[1];
+
+    // Skeleton color
+    const skelColor = hi === 0 ? `rgba(${STATE.color.join(",")},0.7)` : "rgba(100,220,100,0.7)";
+
+    // Draw skeleton
+    drawSkeleton(ctx, lms, px, py, skelColor);
+
+    STATE.lastGesture = gesture;
+    document.getElementById("hud-gesture").textContent = gesture;
+
+    // ── GESTURE ACTIONS ────────────────────────
+    if (gesture === "toolbar" && toolbarCooldown === 0) {
+      const hit = toolbarHit(ix, iy);
+      if (hit) {
+        if (hit.type === "color") {
+          STATE.color = hit.value.split(",").map(Number);
+          setActiveColor(hit.value);
+          toolbarCooldown = 15;
+        } else if (hit.type === "brush") {
+          STATE.brush = hit.value;
+          setActiveBrush(hit.value);
+          toolbarCooldown = 15;
+        } else if (hit.type === "tool") {
+          if (hit.value === "shape") {
+            STATE.shapeMode = !STATE.shapeMode;
+            showToast("Shape snap: " + (STATE.shapeMode ? "ON" : "OFF"));
+          } else {
+            STATE.tool = hit.value;
+            setActiveTool(hit.value);
+          }
+          toolbarCooldown = 20;
+        }
+      }
+      STATE.prevPt  = null;
+      STATE.drawing = false;
+
+    } else if (gesture === "hover") {
+      // Lift pen
+      if (STATE.drawing && STATE.shapeMode && STATE.strokePts.length > 0) {
+        // Save state before snapping
+        saveHistory();
+        if (!snapShape(STATE.strokePts)) {
+          // No shape found — keep freehand stroke
+        }
+        STATE.strokePts = [];
+      }
+      STATE.prevPt  = null;
+      STATE.drawing = false;
+
+    } else if (gesture === "draw") {
+      if (STATE.tool === "erase") {
+        ctx.save();
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.beginPath();
+        ctx.arc(ix, iy, STATE.brush * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        STATE.prevPt = null;
+      } else {
+        if (iy > TOOLBAR_H) {
+          if (STATE.prevPt) {
+            if (!STATE.drawing) {
+              saveHistory();
+              STATE.drawing = true;
+            }
+            // Interpolate for smooth lines
+            const [px2, py2] = STATE.prevPt;
+            const steps = Math.max(1, Math.ceil(Math.hypot(ix-px2, iy-py2) / 4));
+            ctx.beginPath();
+            ctx.moveTo(px2, py2);
+            for (let s = 1; s <= steps; s++) {
+              const t  = s/steps;
+              const bx = px2 + (ix-px2)*t;
+              const by = py2 + (iy-py2)*t;
+              ctx.lineTo(bx, by);
+              STATE.strokePts.push([bx, by]);
+            }
+            ctx.strokeStyle = `rgb(${STATE.color.join(",")})`;
+            ctx.lineWidth   = STATE.brush;
+            ctx.lineCap     = "round";
+            ctx.lineJoin    = "round";
+            ctx.stroke();
+          }
+          STATE.prevPt = [ix, iy];
+        } else {
+          STATE.prevPt = null;
+        }
+      }
+
+    } else if (gesture === "erase") {
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath();
+      ctx.arc(ix, iy, (STATE.brush + 8) * 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      STATE.prevPt = null;
+
+    } else if (gesture === "undo") {
+      undo();
+      STATE.prevPt = null;
+
+    } else if (gesture === "clear") {
+      clearCanvas();
+      STATE.prevPt = null;
+
+    } else {
+      STATE.prevPt  = null;
+      STATE.drawing = false;
+    }
+
+    // Draw cursor dot
+    ctx.beginPath();
+    ctx.arc(ix, iy, STATE.brush/2 + 2, 0, Math.PI*2);
+    ctx.strokeStyle = `rgba(${STATE.color.join(",")},0.9)`;
+    ctx.lineWidth   = 2;
+    ctx.stroke();
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  SKELETON DRAW (on main canvas)
+// ═══════════════════════════════════════════════
+const CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [0,9],[9,10],[10,11],[11,12],
+  [0,13],[13,14],[14,15],[15,16],
+  [0,17],[17,18],[18,19],[19,20],
+  [5,9],[9,13],[13,17],
+];
+
+function drawSkeleton(ctx, lms, px, py, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = 1.5;
+  ctx.globalAlpha = 0.7;
+  for (const [a,b] of CONNECTIONS) {
+    ctx.beginPath();
+    ctx.moveTo(px(lms[a]), py(lms[a]));
+    ctx.lineTo(px(lms[b]), py(lms[b]));
+    ctx.stroke();
+  }
+  for (let i = 0; i < 21; i++) {
+    const r = [4,8,12,16,20].includes(i) ? 5 : 3;
+    ctx.beginPath();
+    ctx.arc(px(lms[i]), py(lms[i]), r, 0, Math.PI*2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+//  HISTORY / UNDO
+// ═══════════════════════════════════════════════
+function saveHistory() {
+  STATE.history.push(drawCtx.getImageData(0, 0, W, H));
+  if (STATE.history.length > 30) STATE.history.shift();
+}
+
+function undo() {
+  if (STATE.history.length > 1) {
+    STATE.history.pop();
+    drawCtx.putImageData(STATE.history[STATE.history.length-1], 0, 0);
+    showToast("Undo");
+  }
+}
+
+function clearCanvas() {
+  saveHistory();
+  drawCtx.clearRect(0, 0, W, H);
+  STATE.strokePts = [];
+  STATE.drawing   = false;
+  STATE.prevPt    = null;
+  showToast("Cleared");
+}
+
+// ═══════════════════════════════════════════════
+//  SAVE PNG
+// ═══════════════════════════════════════════════
+function savePNG() {
+  const link  = document.createElement("a");
+  link.download = "air_canvas_" + Date.now() + ".png";
+  link.href     = document.getElementById("draw-canvas").toDataURL("image/png");
+  link.click();
+  showToast("Saved as PNG!");
+}
+
+// ═══════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+}
+
+// ═══════════════════════════════════════════════
+//  TOOLBAR SETUP
+// ═══════════════════════════════════════════════
+function setActiveColor(val) {
+  document.querySelectorAll(".color-swatch").forEach(s => {
+    s.classList.toggle("active", s.dataset.color === val);
+  });
+  const [r,g,b] = val.split(",").map(Number);
+  document.getElementById("hud-color").style.color = `rgb(${r},${g},${b})`;
+  document.getElementById("hud-color").textContent = "●";
+}
+
+function setActiveBrush(size) {
+  document.querySelectorAll(".brush-btn").forEach(b => {
+    b.classList.toggle("active", parseInt(b.dataset.size) === size);
+  });
+  document.getElementById("hud-brush").textContent = size + "px";
+}
+
+function setActiveTool(tool) {
+  document.querySelectorAll(".tool-btn[data-tool]").forEach(b => {
+    b.classList.toggle("active", b.dataset.tool === tool);
+  });
+  document.getElementById("hud-tool").textContent = tool.toUpperCase();
+}
+
+function setupToolbar() {
+  document.querySelectorAll(".color-swatch").forEach(s => {
+    s.addEventListener("click", () => {
+      STATE.color = s.dataset.color.split(",").map(Number);
+      setActiveColor(s.dataset.color);
+    });
+  });
+  document.querySelectorAll(".brush-btn").forEach(b => {
+    b.addEventListener("click", () => {
+      STATE.brush = parseInt(b.dataset.size);
+      setActiveBrush(STATE.brush);
+    });
+  });
+  document.querySelectorAll(".tool-btn[data-tool]").forEach(b => {
+    b.addEventListener("click", () => {
+      if (b.dataset.tool === "shape") {
+        STATE.shapeMode = !STATE.shapeMode;
+        b.classList.toggle("active", STATE.shapeMode);
+        showToast("Shape snap: " + (STATE.shapeMode ? "ON" : "OFF"));
+      } else {
+        STATE.tool = b.dataset.tool;
+        setActiveTool(STATE.tool);
+      }
+    });
+  });
+  document.getElementById("btn-undo").addEventListener("click",  undo);
+  document.getElementById("btn-clear").addEventListener("click", clearCanvas);
+  document.getElementById("btn-save").addEventListener("click",  savePNG);
+  document.getElementById("btn-guide").addEventListener("click", () => {
+    STATE.guideOpen = !STATE.guideOpen;
+    document.getElementById("guide").style.display = STATE.guideOpen ? "block" : "none";
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  KEYBOARD SHORTCUTS
+// ═══════════════════════════════════════════════
+function setupKeyboard() {
+  document.addEventListener("keydown", e => {
+    switch(e.key.toLowerCase()) {
+      case "z": undo(); break;
+      case "c": clearCanvas(); break;
+      case "s": savePNG(); break;
+      case "g":
+        STATE.guideOpen = !STATE.guideOpen;
+        document.getElementById("guide").style.display = STATE.guideOpen ? "block" : "none";
+        break;
+      case "n":
+        STATE.shapeMode = !STATE.shapeMode;
+        showToast("Shape snap: " + (STATE.shapeMode ? "ON" : "OFF"));
+        break;
+      case "i":
+        STATE.immersive = !STATE.immersive;
+        document.body.classList.toggle("immersive", STATE.immersive);
+        showToast("Immersive: " + (STATE.immersive ? "ON" : "OFF"));
+        break;
+    }
+  });
+}
+</script>
+</body>
+</html>
